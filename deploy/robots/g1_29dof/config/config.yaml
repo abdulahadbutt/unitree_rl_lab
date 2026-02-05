@@ -14,6 +14,9 @@ FSM:
     Mimic_Gangnam_Style:
       id: 102
       type: Mimic
+    MaskedMimic:
+      id: 201
+      type: MaskedMimic
 
   Passive:
     transitions: 
@@ -65,6 +68,7 @@ FSM:
       Passive: LT + B.on_pressed
       Mimic_Dance_102: LT(2s) + down.on_pressed
       Mimic_Gangnam_Style: LT(2s) + left.on_pressed
+      MaskedMimic: LT(2s) + right.on_pressed
 
     policy_dir: config/policy/velocity
     # policy_dir: ../../../logs/rsl_rl/unitree_g1_29dof_velocity
@@ -86,4 +90,9 @@ FSM:
     policy_dir: config/policy/mimic/gangnam_style/
     time_start: 5.2
     time_end: 25.5
+  MaskedMimic:
+    transitions:
+      Passive: LT + B.on_pressed
+      Velocity: RB + X.on_pressed
+    fps: 50
 

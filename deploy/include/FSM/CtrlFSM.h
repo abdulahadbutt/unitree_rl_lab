@@ -38,7 +38,11 @@ public:
             std::string fsm_type = it->second["type"] ? it->second["type"].as<std::string>() : fsm_name;
             auto fsm_class = getFsmMap().find("State_" + fsm_type);
             if (fsm_class == getFsmMap().end()) {
-                throw std::runtime_error("FSM: Unknown FSM type " + fsm_type);
+                std::string keys;
+                for(auto const& [key, val] : getFsmMap()) {
+                    keys += key + ", ";
+                }
+                throw std::runtime_error("FSM: Unknown FSM type " + fsm_type + ". Available: " + keys);
             }
             auto state_instance = fsm_class->second(id, fsm_name);
             add(state_instance);

@@ -1,0 +1,64 @@
+period: 0.02
+control_decimation: 1
+
+observations:
+  current_state_anchor_rot:
+    scale: 1.0
+    func: anchor_body_rot
+  current_state_dof_pos:
+    scale: 1.0
+    func: joint_pos
+  current_state_dof_vel:
+    scale: 1.0
+    func: joint_vel
+  current_state_rigid_body_pos:
+    scale: 1.0
+    func: masked_mimic_body_pos_approx
+  current_state_rigid_body_rot:
+    scale: 1.0
+    func: masked_mimic_body_rot_approx
+  current_state_root_local_ang_vel:
+    scale: 1.0
+    func: root_body_ang_vel
+  historical_anchor_rot:
+    scale: 1.0
+    func: historical_anchor_rot
+  historical_dof_pos:
+    scale: 1.0
+    func: historical_dof_pos
+  historical_dof_vel:
+    scale: 1.0
+    func: historical_dof_vel
+  historical_root_local_ang_vel:
+    scale: 1.0
+    func: historical_root_ang_vel
+  masked_mimic_ref_pos:
+    scale: 1.0
+    func: masked_mimic_ref_pos
+  masked_mimic_ref_rot:
+    scale: 1.0
+    func: masked_mimic_ref_rot
+  masked_mimic_target_bodies_masks:
+    scale: 1.0
+    func: masked_mimic_body_masks
+  masked_mimic_target_poses_masks:
+    scale: 1.0
+    func: masked_mimic_pose_masks
+  masked_mimic_time_offsets:
+    scale: 1.0
+    func: masked_mimic_time_offsets
+  previous_actions:
+    scale: 1.0
+    func: last_action
+  vae_noise:
+    scale: 1.0
+    func: vae_noise
+
+actions:
+  actions:
+    scale: 1.0
+    offset: 0.0
+    clip: [ -100.0, 100.0 ]
+
+asset_cfg:
+  joint_ids: []
