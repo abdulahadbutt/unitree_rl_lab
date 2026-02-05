@@ -39,6 +39,11 @@ int main(int argc, char** argv)
 
     init_fsm_state();
 
+    // Force linking of State_MaskedMimic
+    if(false) {
+        State_MaskedMimic::motion = nullptr;
+    }
+
     FSMState::lowcmd->msg_.mode_machine() = 5; // 29dof
     if(!FSMState::lowcmd->check_mode_machine(FSMState::lowstate)) {
         spdlog::critical("Unmatched robot type.");

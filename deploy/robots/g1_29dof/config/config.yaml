@@ -95,4 +95,6 @@ FSM:
       Passive: LT + B.on_pressed
       Velocity: RB + X.on_pressed
     fps: 50
+    motion_file: config/policy/masked_mimic/params/motion.csv
+    policy_dir: config/policy/masked_mimic/
 

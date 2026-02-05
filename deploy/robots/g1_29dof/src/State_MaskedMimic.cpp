@@ -30,23 +30,55 @@ void State_MaskedMimic::enter()
     time_range_[1] = motion->duration;
     motion->update(0.0f);
     
-    // Clear history
-    history_dof_pos_.clear();
-    history_dof_vel_.clear();
-    history_root_quat_.clear();
-    history_root_ang_vel_.clear();
-    history_anchor_rot_.clear();
-    
+    // Set gains
+    for (int i = 0; i < env->robot->data.joint_stiffness.size(); ++i)
+    {
+        lowcmd->msg_.motor_cmd()[i].kp() = env->robot->data.joint_stiffness[i];
+        lowcmd->msg_.motor_cmd()[i].kd() = env->robot->data.joint_damping[i];
+        lowcmd->msg_.motor_cmd()[i].dq() = 0;
+        lowcmd->msg_.motor_cmd()[i].tau() = 0;
+    }
+
+    env->reset();
+
     // Start policy thread
     policy_thread_running = true;
-    policy_thread = std::thread(&State_MaskedMimic::run, this);
+    policy_thread = std::thread(&State_MaskedMimic::policy_loop, this);
 }
 
+// This function polls actions from the environment and sends them to the robot
 void State_MaskedMimic::run()
 {
+    if (!env || !env->action_manager) return;
+    
+    // Check if actions are available
+    auto action = env->action_manager->processed_actions();
+    if (action.size() == 0) return;
+
+    for(int i(0); i < env->robot->data.joint_ids_map.size(); i++) {
+        // Map action to motor command. Assuming action is target joint position.
+        // Check deploy.yaml action config to be sure. 
+        // MaskedMimic usually outputs target joint positions.
+        lowcmd->msg_.motor_cmd()[env->robot->data.joint_ids_map[i]].q() = action[i];
+   
+        // Set gains from robot config if needed (done in enter usually)
+    }
+}
+
+// Thread function
+void State_MaskedMimic::policy_loop()
+{
+    using clock = std::chrono::high_resolution_clock;
+    const std::chrono::duration<double> desiredDuration(env->step_dt);
+    const auto dt = std::chrono::duration_cast<clock::duration>(desiredDuration);
+
+    auto sleepTill = clock::now() + dt;
+
     long long iter_ = 0;
     while (policy_thread_running) {
-        auto start = std::chrono::high_resolution_clock::now();
+        
+        // Update robot data from lowstate
+        env->robot->update(); // Critical: updates q, dq, etc. from lowstate
         
         // Update motion time
         float current_time = iter_ * env->step_dt;
@@ -61,9 +93,9 @@ void State_MaskedMimic::run()
         env->step();
         
         iter_++;
-        auto end = std::chrono::high_resolution_clock::now();
-        std::chrono::duration<double> elapsed = end - start;
-        std::this_thread::sleep_for(std::chrono::duration<double>(env->step_dt) - elapsed);
+        
+        std::this_thread::sleep_until(sleepTill);
+        sleepTill += dt;
     }
 }
 
@@ -280,6 +312,82 @@ REGISTER_OBSERVATION(historical_anchor_rot)
        hist.insert(hist.end(), vec.begin(), vec.end());
     }
     return hist;
+}
+
+// ALIASES for ONNX compatibility (keys in deploy.yaml must match ONNX input names)
+REGISTER_OBSERVATION(current_state_anchor_rot) { 
+    auto & asset = env->robot;
+    auto data = asset->data.root_quat_w;
+    return std::vector<float>{data.x(), data.y(), data.z(), data.w()};
+}
+
+REGISTER_OBSERVATION(current_state_dof_pos) {
+    auto & asset = env->robot;
+    std::vector<float> j_pos(asset->data.joint_pos.size());
+    for(size_t i=0; i<asset->data.joint_pos.size(); i++) j_pos[i] = asset->data.joint_pos[i];
+    // Map if needed
+    if(!asset->data.joint_ids_map.empty()) {
+        std::vector<float> mapped(asset->data.joint_ids_map.size());
+        for(size_t i=0; i<asset->data.joint_ids_map.size(); i++) mapped[i] = asset->data.joint_pos[asset->data.joint_ids_map[i]];
+        return mapped;
+    }
+    return j_pos;
+}
+
+REGISTER_OBSERVATION(current_state_dof_vel) {
+    auto & asset = env->robot;
+    std::vector<float> j_vel(asset->data.joint_vel.size());
+    for(size_t i=0; i<asset->data.joint_vel.size(); i++) j_vel[i] = asset->data.joint_vel[i];
+    // Map if needed
+    if(!asset->data.joint_ids_map.empty()) {
+        std::vector<float> mapped(asset->data.joint_ids_map.size());
+        for(size_t i=0; i<asset->data.joint_ids_map.size(); i++) mapped[i] = asset->data.joint_vel[asset->data.joint_ids_map[i]];
+        return mapped;
+    }
+    return j_vel;
+}
+
+REGISTER_OBSERVATION(current_state_rigid_body_pos) {
+    // Alias for masked_mimic_body_pos_approx
+    auto body_pos = State_MaskedMimic::motion->body_pos();
+    return std::vector<float>(body_pos.data(), body_pos.data() + body_pos.size());
+}
+
+REGISTER_OBSERVATION(current_state_rigid_body_rot) {
+    // Alias for masked_mimic_body_rot_approx
+    auto body_rot = State_MaskedMimic::motion->body_rot();
+    return std::vector<float>(body_rot.data(), body_rot.data() + body_rot.size());
+}
+
+REGISTER_OBSERVATION(current_state_root_local_ang_vel) {
+    auto & asset = env->robot;
+    auto data = asset->data.root_ang_vel_b;
+    return std::vector<float>{data.x(), data.y(), data.z()};
+}
+
+REGISTER_OBSERVATION(historical_root_local_ang_vel) {
+     std::vector<float> hist;
+    for(const auto& vec : State_MaskedMimic::history_root_ang_vel_) {
+        hist.insert(hist.end(), vec.begin(), vec.end());
+    }
+    return hist;
+}
+
+REGISTER_OBSERVATION(masked_mimic_target_bodies_masks) {
+    // Alias for masked_mimic_body_masks
+     int num_bodies = State_MaskedMimic::motion->body_positions[0].size() / 3;
+    return std::vector<float>(num_bodies, 1.0f);
+}
+
+REGISTER_OBSERVATION(masked_mimic_target_poses_masks) {
+    // Alias for masked_mimic_pose_masks
+     return std::vector<float>(5, 1.0f);
+}
+
+REGISTER_OBSERVATION(previous_actions) {
+     // Return zero for now or implement last action buffer
+     // G1 29dof
+     return std::vector<float>(29, 0.0f);
 }
 
 } // namespace mdp

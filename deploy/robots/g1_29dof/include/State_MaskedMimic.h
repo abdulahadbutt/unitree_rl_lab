@@ -13,6 +13,8 @@ public:
     void enter();
 
     void run();
+    
+    void policy_loop();
 
     void updateHistory();
     
